@@ -43,6 +43,7 @@ def train(
         lr: float = 1e-3,
         batch_size: int = 32,
         seed: int = 2024,
+        num_workers: int = 2,
         **kwargs,
 ):
     if torch.cuda.is_available():
@@ -64,21 +65,21 @@ def train(
     # note: the grader uses default kwargs, you'll have to bake them in for the final submission
     model = load_model(model_name, **kwargs)
 
-    checkpoint = Path("homework") / f"{model_name}.th"
-    if checkpoint.exists():
-        model.load_state_dict(
-            torch.load(checkpoint, map_location="cpu", weights_only=True)
-        )
-        print (f"Loaded model weights from checkpoint: {checkpoint.name}")
-    else:
-        print(f"No checkpoint found at {checkpoint.name}, training from scratch")
+    # checkpoint = Path("homework") / f"{model_name}.th"
+    # if checkpoint.exists():
+    #     model.load_state_dict(
+    #         torch.load(checkpoint, map_location="cpu", weights_only=True)
+    #     )
+    #     print (f"Loaded model weights from checkpoint: {checkpoint.name}")
+    # else:
+    #     print(f"No checkpoint found at {checkpoint.name}, training from scratch")
 
     model = model.to(device)
     model.train()
     train_metrics =  PlannerMetric()
     val_metrics = PlannerMetric()
-    train_data = load_data("drive_data/train", shuffle=True, batch_size=batch_size, num_workers=8)
-    val_data = load_data("drive_data/val", shuffle=False, batch_size=batch_size, num_workers=8)
+    train_data = load_data("drive_data/train",transform_pipeline="aug", shuffle=True, batch_size=batch_size, num_workers=num_workers)
+    val_data = load_data("drive_data/val",transform_pipeline="default", shuffle=False, batch_size=batch_size, num_workers=num_workers)
 
     # create loss function and optimizer
     loss_func = Loss()
@@ -86,7 +87,8 @@ def train(
     global_step = 0
     best_val_L1 = float('inf')
 
-
+    le=[]
+    lae=[]
     #training loop
     for epoch in range(num_epoch):
         model.train()
@@ -127,8 +129,10 @@ def train(
         # log average train and val accuracy to tensorboard
         epoch_train_le = train_metrics.compute()["longitudinal_error"]
         epoch_val_le = val_metrics.compute()["longitudinal_error"]
+        le.append(epoch_val_le)
         epoch_train_lae = train_metrics.compute()["lateral_error"]
         epoch_val_lae = val_metrics.compute()["lateral_error"]
+        lae.append(epoch_val_lae)
         epoch_train_L1 = train_metrics.compute()["l1_error"]
         epoch_val_L1 = val_metrics.compute()["l1_error"]
 
@@ -136,7 +140,7 @@ def train(
         if epoch_val_L1 < best_val_L1:
             best_val_L1 = epoch_val_L1
             save_model(model)
-            torch.save(model.state_dict(), log_dir / f"{model_name}.th")
+            torch.save(model.state_dict(), log_dir / f"{model_name}_{lr}.th")
 
         logger.add_scalar("train_L1", epoch_train_L1, epoch)
         logger.add_scalar("val_L1", epoch_val_L1, epoch)
@@ -148,8 +152,13 @@ def train(
         if epoch == 0 or epoch == num_epoch - 1 or (epoch + 1) % 10 == 0:
             print(
                 f"Epoch {epoch + 1:2d} / {num_epoch:2d}: "
-                f"train_L1={epoch_train_L1:.4f} "
-                f"val_L1={epoch_val_L1:.4f}"
+                f"train_le={epoch_train_le:.4f} "
+                f"train_lae={epoch_train_lae:.4f} "
+                f"val_le={epoch_val_le:.4f} "
+                f"val_lae={epoch_val_lae:.4f} "
+                f"Best val_le={min(le):.4f} "
+                f"Best val_lae={min(lae):.4f} "           
+                
             )
 
     # save and overwrite the model in the root directory for grading
