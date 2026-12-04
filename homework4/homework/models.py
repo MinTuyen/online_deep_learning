@@ -75,7 +75,7 @@ class TransformerPlanner(nn.Module):
     class TransformerLayer(nn.Module):
         def __init__(self, d_model: int, nhead: int = 8):
             super().__init__()
-            self.self_attn = nn.MultiheadAttention(d_model, nhead)
+            self.self_attn = nn.MultiheadAttention(d_model, nhead, batch_first=True)
             self.linear1 = nn.Linear(d_model, d_model * 4)
             self.relu = nn.ReLU()
             self.linear2 = nn.Linear(d_model * 4, d_model)
@@ -85,7 +85,7 @@ class TransformerPlanner(nn.Module):
         def forward(self, x):
             x=self.norm1(x)
             attn_output, _ = self.self_attn(x, x, x)
-            x = self.norm1(x + attn_output)
+            x = self.norm2(x + attn_output)
             x = x + self.linear2(self.relu(self.linear1(x)))
             return x
     def __init__(
@@ -100,6 +100,8 @@ class TransformerPlanner(nn.Module):
 
         self.n_track = n_track
         self.n_waypoints = n_waypoints
+        self.track_proj = nn.Linear(2,d_model)
+        self.waypoint_head = nn.Linear(d_model,2)
 
         self.query_embed = nn.Embedding(n_waypoints, d_model)
         self.pos_embed = nn.Embedding(n_track*2, d_model)
@@ -124,11 +126,16 @@ class TransformerPlanner(nn.Module):
         Returns:
             torch.Tensor: future waypoints with shape (b, n_waypoints, 2)
         """
-        x = torch.cat([track_left, track_right], dim=-1)
-        x = nn.Flatten()(x)
-        x = self.query_embed(x)
-        x = self.network(x)
-        return x.view(-1, self.n_waypoints, 2)
+        x = torch.cat([track_left, track_right], dim=1)
+        track_tokens=self.track_proj(x)
+        positions= torch.arange(track_tokens.size(1), device =x.device)
+        track_tokens=track_tokens + self.pos_embed(positions)
+
+        queries = self.query_embed.weight.unsqueeze(0).expand(x.size(0),-1,-1)
+        tokens= self.network(torch.cat([queries, track_tokens], dim=1))
+        waypoint_tokens=tokens[:,:self.n_waypoints]
+        return self.waypoint_head(waypoint_tokens)  # [B, 3, 2]
+  
 
 
 

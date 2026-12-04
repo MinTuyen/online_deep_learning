@@ -65,14 +65,14 @@ def train(
     # note: the grader uses default kwargs, you'll have to bake them in for the final submission
     model = load_model(model_name, **kwargs)
 
-    # checkpoint = Path("homework") / f"{model_name}.th"
-    # if checkpoint.exists():
-    #     model.load_state_dict(
-    #         torch.load(checkpoint, map_location="cpu", weights_only=True)
-    #     )
-    #     print (f"Loaded model weights from checkpoint: {checkpoint.name}")
-    # else:
-    #     print(f"No checkpoint found at {checkpoint.name}, training from scratch")
+    checkpoint = Path("homework") / f"{model_name}.th"
+    if checkpoint.exists():
+        model.load_state_dict(
+            torch.load(checkpoint, map_location="cpu", weights_only=True)
+        )
+        print (f"Loaded model weights from checkpoint: {checkpoint.name}")
+    else:
+        print(f"No checkpoint found at {checkpoint.name}, training from scratch")
 
     model = model.to(device)
     model.train()
