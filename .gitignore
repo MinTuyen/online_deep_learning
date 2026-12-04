@@ -1,0 +1,11 @@
+.venv/
+.DS_Store
+__pycache__/
+.vscode/
+flowers/
+**/drive_data/
+**/classification_data/
+**/online_deep_learning/
+**/logs/
+*.zip
+*.tgz
