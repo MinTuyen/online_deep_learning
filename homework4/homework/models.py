@@ -161,7 +161,7 @@ class CNNPlanner(torch.nn.Module):
                 self.conv_transpose = torch.nn.ConvTranspose2d(in_channels, out_channels,
                                              kernel_size=kernel_size,
                                              padding=padding,
-                                             stride=stride)
+                                             stride=stride, output_padding=padding)
                 self.bn = torch.nn.BatchNorm2d(out_channels)
                 self.relu = torch.nn.ReLU()
         def forward(self, x):
@@ -177,18 +177,18 @@ class CNNPlanner(torch.nn.Module):
 
         self.register_buffer("input_mean", torch.as_tensor(INPUT_MEAN), persistent=False)
         self.register_buffer("input_std", torch.as_tensor(INPUT_STD), persistent=False)
-        self.stem = torch.nn.Sequential([torch.nn.Linear(3,16,kernel_size = 3, padding=1),
+        self.stem = torch.nn.Sequential(torch.nn.Conv2d(3,16,kernel_size = 3, padding=1),
                                          torch.nn.BatchNorm2d(16),
                                          torch.nn.ReLU(),
-                                         torch.nn.Linear(16,16, kernel_size=3, padding=1),
+                                         torch.nn.Conv2d(16,16, kernel_size=3, padding=1),
                                          torch.nn.BatchNorm2d(16),
-                                         torch.nn.ReLU()])
-        self.context = torch.nn.Sequential([torch.nn.Linear(64,64, kernel_size=3, dilation=2, padding=2),
+                                         torch.nn.ReLU())
+        self.context = torch.nn.Sequential(torch.nn.Conv2d(64,64, kernel_size=3, dilation=2, padding=2),
                                             torch.nn.BatchNorm2d(64),
                                             torch.nn.ReLU(),
-                                            torch.nn.Linear(64,64, kernel_size=3, padding=4, dilation = 4),
+                                            torch.nn.Conv2d(64,64, kernel_size=3, padding=4, dilation = 4),
                                             torch.nn.BatchNorm2d(64),
-                                            torch.nn.ReLU()])
+                                            torch.nn.ReLU())
         self.down1=self.DownBlock(16,32)
         self.down2=self.DownBlock(32,64)
         self.up1=self.UpBlock(64,32)
@@ -208,18 +208,18 @@ class CNNPlanner(torch.nn.Module):
         x = image
         x = (x - self.input_mean[None, :, None, None]) / self.input_std[None, :, None, None]
         s=self.stem(x)
-        print(s.shape)
+
         d1=self.down1(s)
-        print(d1.shape)
+
         d2=self.down2(d1)
-        print(d2.shape)
+
         d2= self.relu(d2+self.context(d2))
         u1=self.up1(d2) + d1
-        print(u1.shape)
+
         u2=self.up2(u1) + s
-        print(u2.shape)
+
         waypoints = self.pred(u2.flatten(1))
-        return waypoints.views(-1, self.n_waypoints, 2)
+        return waypoints.view(-1, self.n_waypoints, 2)
 
 
 
